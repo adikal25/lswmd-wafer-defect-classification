@@ -21,7 +21,8 @@ lswmd-wafer-defect-classification/
 ├── notebooks/
 │   ├── 01_eda_and_preprocess.ipynb
 │   ├── 02_cnn_baseline.ipynb
-│   └── 03_targeted_augmentation.ipynb
+│   ├── 03_targeted_augmentation.ipynb
+│   └── 04_resnet_baseline.ipynb
 └── src/
     └── wafermap/
         ├── labels.py          # unwrap nested failure / split labels
@@ -58,6 +59,14 @@ caps large classes at 5,000 training wafers, adds rotated or reflected views
 toward 1,000 examples for rare classes, and uses unweighted cross-entropy.
 Both thresholds are configurable in the notebook. The reusable dataset wrapper
 is in `src/wafermap/augmentation.py`.
+
+Run `jupyter notebook notebooks/04_resnet_baseline.ipynb` and execute all
+cells to train ResNet-18 from scratch. Its stride-one 3×3 stem skips the
+initial max pool to preserve detail in 64×64 wafer maps. The comparison
+uses the original training distribution, the CNN's class-weighted loss
+and five-epoch Adam schedule, and the same lot-aware partitions. The
+notebook selects an epoch by validation macro-F1 and reports test
+accuracy, macro-F1, per-class scores, and a normalized confusion matrix.
 
 ## Current status
 

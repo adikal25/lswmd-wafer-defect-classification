@@ -36,3 +36,17 @@ Verified both five-epoch runs in Jupyter on Apple Silicon, with identical
 validation and test lots. The resampled run used 21,556 training views
 including 2,055 augmented views. Test macro-F1 was 0.7064 and accuracy was
 94.11%. The original run reproduced 0.7509 macro-F1 and 93.42% accuracy.
+
+## ResNet baseline
+
+- [x] Review lessons and identify the CNN comparison controls.
+- [x] Add a 64×64 ResNet-18 notebook and document how to run it.
+- [x] Execute on WM-811K and verify partition parity and test metrics.
+
+Executed all cells on Apple Silicon (MPS) with the original pickle.
+Partition sizes, lot counts, and per-class counts matched the CNN run.
+All nine classes appeared in each partition, and lots were disjoint.
+Epoch 4 had the highest validation macro-F1 (0.7054). On 34,590 test
+wafers, ResNet-18 reached 90.51% accuracy and 0.7002 macro-F1, compared
+with 93.42% and 0.7509 for the CNN. Verified that the per-class report
+and row-normalized confusion matrix rendered.
