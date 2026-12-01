@@ -19,7 +19,9 @@ lswmd-wafer-defect-classification/
 │   └── WAFER/                 # local pickle lives here (gitignored)
 ├── figures/                   # saved plots
 ├── notebooks/
-│   └── 01_eda_and_preprocess.ipynb
+│   ├── 01_eda_and_preprocess.ipynb
+│   ├── 02_cnn_baseline.ipynb
+│   └── 03_targeted_augmentation.ipynb
 └── src/
     └── wafermap/
         ├── labels.py          # unwrap nested failure / split labels
@@ -41,11 +43,27 @@ export PYTHONPATH=src
 jupyter notebook notebooks/01_eda_and_preprocess.ipynb
 ```
 
+Run the baseline with `jupyter notebook notebooks/02_cnn_baseline.ipynb` and
+execute all cells. If your pickle is stored elsewhere, set `LSWMD_PATH` to its
+absolute path before launching Jupyter.
+
+The baseline trains a small CNN with class-weighted loss and compares it to a
+majority-class predictor on held-out lots. It uses validation macro-F1 to select
+the CNN epoch and reports test accuracy, macro-F1, per-class scores, and a
+normalized confusion matrix.
+
+Run `jupyter notebook notebooks/03_targeted_augmentation.ipynb` to compare the
+baseline CNN with a resampled run on the same held-out lots. The resampled run
+caps large classes at 5,000 training wafers, adds rotated or reflected views
+toward 1,000 examples for rare classes, and uses unweighted cross-entropy.
+Both thresholds are configurable in the notebook. The reusable dataset wrapper
+is in `src/wafermap/augmentation.py`.
+
 ## Current status
 
 - EDA: class counts, per-class wafer gallery, shape distribution
 - Preprocess plan: pad short side with background `0`, then nearest-neighbor resize to **64×64** (keeps pixels in `{0, 1, 2}`)
-- Next: fail-die density by class, class-average maps, lot-aware splits, CNN baseline
+- Baseline: lot-aware train, validation, and test splits with a small CNN
 
 ## Dataset notes
 

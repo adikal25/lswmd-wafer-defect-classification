@@ -1,0 +1,38 @@
+# CNN baseline notebook
+
+- [x] Inspect the EDA notebook, data layout, and shared helpers.
+- [x] Build a lot-aware CNN baseline with a majority-class reference.
+- [x] Document how to run it and verify notebook execution.
+
+## Verification retry
+
+- [x] Isolate the training crash in a clean environment and rerun the notebook.
+
+## Verification
+
+Executed every notebook cell in a clean Jupyter kernel on Apple Silicon with
+the original WM-811K pickle and pandas 2.3.3. All nine classes appear in each
+partition, lots are disjoint, and the test confusion matrix rendered.
+
+## Targeted augmentation experiment
+
+- [x] Review the baseline and define a validation-only class selection rule.
+- [x] Add reusable wafer-map augmentation and a separate experiment notebook.
+- [x] Verify augmentation invariants and run both models on WM-811K.
+
+Verified seeded transforms, selected-class counts, die values, labels, and
+batch loading. Executed both five-epoch runs in Jupyter on Apple Silicon
+with WM-811K, using the same disjoint lot splits. Added 5,984 training views
+for Scratch, Loc, and Edge-Loc. Held-out macro-F1 was 0.7509 for the control
+and 0.7157 for the augmented model.
+
+## Resample by training class frequency
+
+- [x] Choose separate undersampling and augmentation thresholds from training counts.
+- [x] Update the Python script and the separate experiment notebook.
+- [x] Verify the sampler and rerun on the original held-out lots.
+
+Verified both five-epoch runs in Jupyter on Apple Silicon, with identical
+validation and test lots. The resampled run used 21,556 training views
+including 2,055 augmented views. Test macro-F1 was 0.7064 and accuracy was
+94.11%. The original run reproduced 0.7509 macro-F1 and 93.42% accuracy.
