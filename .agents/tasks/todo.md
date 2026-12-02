@@ -50,3 +50,15 @@ Epoch 4 had the highest validation macro-F1 (0.7054). On 34,590 test
 wafers, ResNet-18 reached 90.51% accuracy and 0.7002 macro-F1, compared
 with 93.42% and 0.7509 for the CNN. Verified that the per-class report
 and row-normalized confusion matrix rendered.
+
+## ResNet with resampled training data
+
+- [x] Confirm the original ResNet architecture, data split, and verified result.
+- [x] Add a separate ResNet notebook using the existing training sampler.
+- [x] Run five epochs, verify the held-out lot split, and compare test metrics.
+
+All cells executed on Apple Silicon MPS using the original WM-811K pickle.
+The split and preprocessing matched the original ResNet run, and the per-class
+chart and confusion matrix rendered. The resampled run used 21,556 training
+views. Epoch 4 achieved validation macro-F1 of 0.8058 and test macro-F1 of
+0.7784 with 96.00% accuracy.

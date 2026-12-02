@@ -22,7 +22,8 @@ lswmd-wafer-defect-classification/
 │   ├── 01_eda_and_preprocess.ipynb
 │   ├── 02_cnn_baseline.ipynb
 │   ├── 03_targeted_augmentation.ipynb
-│   └── 04_resnet_baseline.ipynb
+│   ├── 04_resnet_baseline.ipynb
+│   └── 05_resnet_resampling.ipynb
 └── src/
     └── wafermap/
         ├── labels.py          # unwrap nested failure / split labels
@@ -67,6 +68,10 @@ uses the original training distribution, the CNN's class-weighted loss
 and five-epoch Adam schedule, and the same lot-aware partitions. The
 notebook selects an epoch by validation macro-F1 and reports test
 accuracy, macro-F1, per-class scores, and a normalized confusion matrix.
+
+Run `jupyter notebook notebooks/05_resnet_resampling.ipynb` to apply the
+same resampling recipe to ResNet-18. It reports held-out accuracy, macro-F1,
+per-class scores, and a confusion matrix.
 
 ## Current status
 
