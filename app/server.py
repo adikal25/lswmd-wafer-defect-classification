@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import threading
 from functools import cached_property
 from pathlib import Path
@@ -26,7 +27,8 @@ from wafermap.gradcam import grad_cam
 from wafermap.models import default_device, gradcam_layer
 from wafermap.training import CheckpointMetadata, load_checkpoint, predict_logits
 
-CHECKPOINTS = PROJECT_ROOT / "checkpoints"
+# Override with WAFER_CHECKPOINTS to serve another set, e.g. an archived run.
+CHECKPOINTS = Path(os.environ.get("WAFER_CHECKPOINTS", str(PROJECT_ROOT / "checkpoints")))
 STATIC = Path(__file__).parent / "static"
 MAX_SIDE = 512
 SAMPLES_PER_CLASS = 8

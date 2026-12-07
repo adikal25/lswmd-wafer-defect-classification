@@ -74,7 +74,10 @@ recipes, keeping the lot split fixed at seed 42 and varying the training seed.
 - [x] Calibration: temperature scaling on validation, coverage curve,
       triage threshold chosen on validation and applied to test.
 - [x] Grad-CAM: overlays plus a check of CAM mass on fail dies vs off-wafer.
-- [ ] Train 4 arms x 3 seeds on the Mac mini; save checkpoints with temperature and threshold.
+- [x] Seed 42 only for now (user decision, 2026-12-06). CNN arms reuse their
+      fixed 5-epoch checkpoints (best epoch 3). ResNets retrain with early
+      stopping: resnet18-original on the Mac mini (stopped at epoch 21, kept
+      18, val 0.810), resnet18-resampled here (stopped at 8, kept 5, val 0.822).
 - [ ] Evaluation notebook (06) executed end to end.
 - [x] HTML app: upload or pick a test wafer -> probabilities, Grad-CAM
       overlay, triage (auto-label vs engineer review queue).
