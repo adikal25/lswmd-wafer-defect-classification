@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- "server" calls app/server.py; scripts/build_static_site.py sets "browser" for static hosting. -->
+<meta name="wafer-backend" content="server">
 <title>Wafer Triage</title>
 <style>
   :root {
@@ -372,6 +374,33 @@ async function api(path, options) {
   return body;
 }
 
+const serverBackend = {
+  models: () => api("/api/models"),
+  samples: (modelId) => api(`/api/samples?model_id=${encodeURIComponent(modelId)}`),
+  predictSample: (modelId, sampleId, camClass) => api("/api/predict", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model_id: modelId, sample_id: sampleId, cam_class: camClass }),
+  }),
+  predictUpload: (modelId, file, camClass) => {
+    const form = new FormData();
+    form.append("file", file); form.append("model_id", modelId);
+    if (camClass) form.append("cam_class", camClass);
+    return api("/api/upload", { method: "POST", body: form });
+  },
+};
+let backend = serverBackend;
+// The static build runs the models in this page instead (app/static/browser-backend.js).
+function loadBackend() {
+  if (document.querySelector('meta[name="wafer-backend"]').content !== "browser") return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "browser-backend.js";
+    script.onload = () => { backend = window.waferBrowserBackend; resolve(); };
+    script.onerror = () => reject(new Error("Could not load the in-browser model runner."));
+    document.head.append(script);
+  });
+}
+
 // Inferno-style ramp; low values fade to transparent in the overlay.
 const RAMP = [[40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
 function heat(t) {
@@ -435,7 +464,7 @@ function drawCam(canvas, grid, cam, opacity) {
 
 /* ---------- data loading ---------- */
 async function loadModels() {
-  state.models = await api("/api/models");
+  state.models = await backend.models();
   state.models.sort((a, b) => (b.default - a.default) || b.validation_macro_f1 - a.validation_macro_f1);
   $("model").innerHTML = state.models.map((m) =>
     `<option value="${m.id}">${armLabel(m)}${m.default ? "  (best on validation)" : ""}</option>`).join("");
@@ -448,7 +477,7 @@ function updateModelChip() {
 }
 
 async function loadSamples() {
-  state.samples = await api(`/api/samples?model_id=${encodeURIComponent($("model").value)}`);
+  state.samples = await backend.samples($("model").value);
   renderTabs(); renderThumbs(); renderSetSummary();
 }
 
@@ -495,17 +524,11 @@ async function predictSample(id, camClass = null) {
   const s = state.samples.find((x) => x.id === id);
   if (s && s.label !== state.classFilter) { state.classFilter = s.label; renderTabs(); }
   renderThumbs();
-  await run(() => api("/api/predict", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model_id: $("model").value, sample_id: id, cam_class: camClass }),
-  }));
+  await run(() => backend.predictSample($("model").value, id, camClass));
 }
 async function predictUpload(file, camClass = null) {
   state.activeSample = null; state.upload = file; renderThumbs();
-  const form = new FormData();
-  form.append("file", file); form.append("model_id", $("model").value);
-  if (camClass) form.append("cam_class", camClass);
-  await run(() => api("/api/upload", { method: "POST", body: form }));
+  await run(() => backend.predictUpload($("model").value, file, camClass));
 }
 async function run(request) {
   $("error").textContent = "";
@@ -688,6 +711,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () 
 
 (async () => {
   try {
+    await loadBackend();
     await loadModels();
     await loadSamples();
     renderQueue();

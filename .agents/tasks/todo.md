@@ -85,3 +85,17 @@ recipes, keeping the lot split fixed at seed 42 and varying the training seed.
 
 Out of scope (flagged): Scratch recall at higher input resolution, extra loss
 arms, and sampled-`none` test set from the planning diagram.
+
+## Free public hosting (Hugging Face Space, user decision 2026-12-07)
+
+- [x] Server reads gallery wafers from `data/samples_64.npz` when present
+      (falls back to the split cache); same 72 wafers, verified identical.
+- [x] Docker Space tested locally, but HF now requires PRO for Docker Spaces
+      (402). User chose a static, in-browser build instead.
+- [x] `wafermap/explain.py`: gradient-free HiResCAM; test matches autograd.
+- [x] `scripts/build_static_site.py`: ONNX export with an ORT-vs-PyTorch check,
+      manifest, page switched to the browser backend.
+- [x] Browser vs server: 36 predictions identical, CAM within 0.001 (rounding),
+      gallery identical, upload resize identical, bad uploads rejected the same.
+- [x] Deployed: https://huggingface.co/spaces/adikal-25/wafer-defect-triage;
+      live page loads all 4 models with no errors.

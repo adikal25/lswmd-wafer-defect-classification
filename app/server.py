@@ -2,6 +2,9 @@
 
 Run from the project root:
     PYTHONPATH=src .venv/bin/uvicorn app.server:app --port 8000
+
+Uses data/samples_64.npz for the gallery when present (scripts/export_samples.py),
+otherwise the full split cache.
 """
 
 from __future__ import annotations
@@ -10,6 +13,7 @@ import io
 import json
 import os
 import threading
+from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Literal
@@ -22,13 +26,15 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from wafermap.calibration import softmax
-from wafermap.data import CLASSES, PROJECT_ROOT, load_splits, preprocess
+from wafermap.data import CLASSES, PROJECT_ROOT, Split, load_splits, preprocess
 from wafermap.gradcam import grad_cam
 from wafermap.models import default_device, gradcam_layer
 from wafermap.training import CheckpointMetadata, load_checkpoint, predict_logits
 
 # Override with WAFER_CHECKPOINTS to serve another set, e.g. an archived run.
 CHECKPOINTS = Path(os.environ.get("WAFER_CHECKPOINTS", str(PROJECT_ROOT / "checkpoints")))
+# Gallery wafers; scripts/export_samples.py writes this so hosted copies skip the split cache.
+SAMPLES = Path(os.environ.get("WAFER_SAMPLES", str(PROJECT_ROOT / "data" / "samples_64.npz")))
 STATIC = Path(__file__).parent / "static"
 MAX_SIDE = 512
 SAMPLES_PER_CLASS = 8
@@ -111,6 +117,38 @@ def validate_wafer(wafer: NDArray) -> None:
         raise ValueError("Wafer values must be 0 (no die), 1 (pass), or 2 (fail).")
 
 
+@dataclass(frozen=True)
+class SampleSet:
+    """Gallery wafers from the test split, keyed by their index in that split."""
+
+    ids: NDArray[np.int64]
+    maps: NDArray[np.uint8]
+    targets: NDArray[np.int64]
+
+    def row(self, sample_id: int) -> int:
+        rows = np.flatnonzero(self.ids == sample_id)
+        if len(rows) == 0:
+            raise HTTPException(404, f"Unknown test sample {sample_id}.")
+        return int(rows[0])
+
+
+def select_samples(test: Split) -> SampleSet:
+    """Pick SAMPLES_PER_CLASS test wafers per class with a fixed seed."""
+    rng = np.random.default_rng(0)
+    ids = np.concatenate([
+        rng.choice(np.flatnonzero(test.targets == class_id), size=SAMPLES_PER_CLASS, replace=False)
+        for class_id in range(len(CLASSES))
+    ])
+    return SampleSet(ids=ids, maps=test.maps[ids], targets=test.targets[ids])
+
+
+def load_samples(path: Path = SAMPLES) -> SampleSet:
+    if path.exists():
+        with np.load(path) as bundle:
+            return SampleSet(ids=bundle["ids"], maps=bundle["maps"], targets=bundle["targets"])
+    return select_samples(load_splits()["test"])
+
+
 def parse_upload(name: str, content: bytes) -> NDArray:
     """Read a wafer grid from .npy, .json, or delimited text (.csv, .txt)."""
     suffix = Path(name).suffix.lower()
@@ -159,18 +197,8 @@ class Service:
         return max(self.catalog, key=lambda key: max(self.catalog[key].validation_macro_f1))
 
     @cached_property
-    def test_split(self):
-        return load_splits()["test"]
-
-    @cached_property
-    def sample_ids(self) -> list[int]:
-        rng = np.random.default_rng(0)
-        targets = self.test_split.targets
-        ids = []
-        for class_id in range(len(CLASSES)):
-            members = np.flatnonzero(targets == class_id)
-            ids.extend(rng.choice(members, size=SAMPLES_PER_CLASS, replace=False).tolist())
-        return ids
+    def samples(self) -> SampleSet:
+        return load_samples()
 
     def model(self, model_id: str) -> tuple[torch.nn.Module, CheckpointMetadata]:
         if model_id not in self.catalog:
@@ -180,22 +208,23 @@ class Service:
         return self.loaded[model_id]
 
     def triage_samples(self, model_id: str) -> list[Sample]:
-        split = self.test_split
-        ids = np.array(self.sample_ids)
+        samples = self.samples
         with self.lock:
             model, metadata = self.model(model_id)
-            logits = predict_logits(model, split.maps[ids], self.device)
+            logits = predict_logits(model, samples.maps, self.device)
         probabilities = softmax(logits, metadata.temperature)
         return [
             Sample(
-                id=int(index),
-                label=CLASSES[int(split.targets[index])],
-                grid=split.maps[index].tolist(),
+                id=int(sample_id),
+                label=CLASSES[int(target)],
+                grid=wafer.tolist(),
                 predicted=CLASSES[int(row.argmax())],
                 confidence=float(row.max()),
                 decision="auto-label" if row.max() >= metadata.triage_threshold else "review",
             )
-            for index, row in zip(ids, probabilities)
+            for sample_id, wafer, target, row in zip(
+                samples.ids, samples.maps, samples.targets, probabilities
+            )
         ]
 
     def predict(
@@ -214,7 +243,9 @@ class Service:
             _, cams = grad_cam(model, layer, batch, self.device, class_ids=np.array([explained]))
         confidence = float(calibrated[predicted])
         true_label = (
-            CLASSES[int(self.test_split.targets[sample_id])] if sample_id is not None else None
+            CLASSES[int(self.samples.targets[self.samples.row(sample_id)])]
+            if sample_id is not None
+            else None
         )
         return Prediction(
             model_id=model_id,
@@ -272,9 +303,7 @@ def samples(model_id: str) -> list[Sample]:
 @app.post("/api/predict")
 def predict(request: PredictRequest) -> Prediction:
     if request.sample_id is not None:
-        if request.sample_id >= len(service.test_split):
-            raise HTTPException(404, f"Unknown test sample {request.sample_id}.")
-        wafer = service.test_split.maps[request.sample_id]
+        wafer = service.samples.maps[service.samples.row(request.sample_id)]
     else:
         wafer = np.asarray(request.grid, dtype=np.int64)
     return service.predict(request.model_id, wafer, request.sample_id, request.cam_class)

@@ -16,6 +16,7 @@ lswmd-wafer-defect-classification/
 ├── requirements.txt
 ├── data/
 │   ├── README.md              # how to obtain LSWMD.pkl
+│   ├── samples_64.npz         # the app's 72 gallery test wafers
 │   └── WAFER/                 # local pickle lives here (gitignored)
 ├── figures/                   # saved plots
 ├── notebooks/
@@ -26,10 +27,16 @@ lswmd-wafer-defect-classification/
 │   ├── 05_resnet_resampling.ipynb
 │   └── 06_evaluation_suite.ipynb
 ├── scripts/
-│   └── train_arms.py          # retrain notebook recipes across seeds
+│   ├── train_arms.py          # retrain notebook recipes across seeds
+│   ├── export_samples.py      # write data/samples_64.npz
+│   └── build_static_site.py   # ONNX export + in-browser build for hosting
 ├── app/
 │   ├── server.py              # FastAPI triage API
-│   └── static/index.html      # upload, Grad-CAM overlay, review queue
+│   └── static/
+│       ├── index.html         # upload, Grad-CAM overlay, review queue
+│       └── browser-backend.js # runs the models in the page (hosted build)
+├── deploy/huggingface/        # Space card for the hosted build
+├── tests/                     # export matches autograd Grad-CAM
 └── src/
     └── wafermap/
         ├── data.py            # cached lot-aware splits
@@ -38,6 +45,7 @@ lswmd-wafer-defect-classification/
         ├── calibration.py     # temperature scaling, triage threshold
         ├── evaluation.py      # PR-AUC, recall at 2% false alarms, rotation
         ├── gradcam.py         # Grad-CAM and heatmap placement check
+        ├── explain.py         # gradient-free HiResCAM for ONNX export
         ├── labels.py          # unwrap nested failure / split labels
         └── transforms.py      # pad + nearest-neighbor resize to NxN
 ```
@@ -124,6 +132,23 @@ explain it. Wafers above the triage threshold are auto-labeled. The rest go
 to an engineer review queue, stored in the browser and exportable as CSV.
 The default model has the best validation macro-F1. Restart the server to
 pick up new checkpoints.
+
+### Hosted version
+
+Live at https://huggingface.co/spaces/adikal-25/wafer-defect-triage (free
+static Space). There is no server: the page runs the four seed-42 models with
+ONNX Runtime Web, and uploads never leave the browser. Each exported model
+returns logits and a heatmap per class. Both heads are linear after the
+Grad-CAM layer, so HiResCAM is a weighted sum of activations and needs no
+gradients (`src/wafermap/explain.py`; `tests/test_explain.py` checks it
+against autograd).
+
+```bash
+PYTHONPATH=src:. python scripts/build_static_site.py --out site
+# upload site/ to the Space, e.g. huggingface_hub.HfApi().upload_folder(...)
+```
+
+The build stops if ONNX Runtime and PyTorch disagree on any gallery wafer.
 
 ## Current status
 
