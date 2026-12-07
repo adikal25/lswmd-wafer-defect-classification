@@ -78,7 +78,8 @@ recipes, keeping the lot split fixed at seed 42 and varying the training seed.
       fixed 5-epoch checkpoints (best epoch 3). ResNets retrain with early
       stopping: resnet18-original on the Mac mini (stopped at epoch 21, kept
       18, val 0.810), resnet18-resampled here (stopped at 8, kept 5, val 0.822).
-- [ ] Evaluation notebook (06) executed end to end.
+- [x] Evaluation notebook (06) executed end to end on seed 42; Findings written.
+      Rotation-augmented training and more seeds: declined by user (2026-12-07).
 - [x] HTML app: upload or pick a test wafer -> probabilities, Grad-CAM
       overlay, triage (auto-label vs engineer review queue).
 - [ ] Verify app endpoints and UI; update README.
