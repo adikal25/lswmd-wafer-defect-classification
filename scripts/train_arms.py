@@ -12,7 +12,9 @@ from pathlib import Path
 
 from wafermap.data import PROJECT_ROOT, load_splits
 from wafermap.models import default_device
-from wafermap.training import ARMS, checkpoint_path, save_checkpoint, train_arm
+from wafermap.training import (
+    ARMS, StoppingRule, checkpoint_path, save_checkpoint, train_arm,
+)
 
 
 def main() -> None:
@@ -22,11 +24,21 @@ def main() -> None:
                         choices=[arm.name for arm in ARMS])
     parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "checkpoints")
     parser.add_argument("--force", action="store_true", help="Retrain existing checkpoints.")
+    parser.add_argument("--max-epochs", type=int, default=30)
+    parser.add_argument("--patience", type=int, default=3,
+                        help="Epochs without a --min-delta gain before stopping; 0 disables.")
+    parser.add_argument("--min-delta", type=float, default=0.002,
+                        help="Smallest validation macro-F1 gain that counts as progress.")
     args = parser.parse_args()
+    stopping = StoppingRule(
+        max_epochs=args.max_epochs,
+        patience=args.patience or None,
+        min_delta=args.min_delta,
+    )
 
     splits = load_splits()
     device = default_device()
-    print(f"Device: {device}", flush=True)
+    print(f"Device: {device}; stopping: {stopping.model_dump()}", flush=True)
     for seed in args.seeds:
         for arm in (arm for arm in ARMS if arm.name in args.arms):
             path = checkpoint_path(args.out, arm, seed)
@@ -35,7 +47,8 @@ def main() -> None:
                 continue
             start = time.perf_counter()
             model, metadata = train_arm(
-                arm, splits, seed, device, log=lambda line: print(line, flush=True)
+                arm, splits, seed, device, stopping=stopping,
+                log=lambda line: print(line, flush=True),
             )
             save_checkpoint(path, model, metadata)
             history = ", ".join(f"{score:.4f}" for score in metadata.validation_macro_f1)

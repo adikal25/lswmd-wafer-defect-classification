@@ -22,7 +22,7 @@ from .data import CLASSES, Split
 from .models import Architecture, build_model, encode_maps
 
 BATCH_SIZE = 128
-EPOCHS = 5
+NOTEBOOK_EPOCHS = 5
 LEARNING_RATE = 1e-3
 MAJORITY_CAP = 5_000
 RARE_TARGET = 1_000
@@ -57,10 +57,23 @@ ARMS: tuple[ArmSpec, ...] = (
 )
 
 
+class StoppingRule(BaseModel):
+    """Stop when validation macro-F1 stalls; the notebooks used a fixed 5 epochs."""
+
+    max_epochs: int = Field(default=30, ge=1)
+    patience: int | None = Field(default=3, ge=1)  # None trains all max_epochs.
+    min_delta: float = Field(default=0.002, ge=0)
+
+
+# The notebook recipe, recorded on checkpoints trained before early stopping.
+FIXED_NOTEBOOK_SCHEDULE = StoppingRule(max_epochs=NOTEBOOK_EPOCHS, patience=None)
+
+
 class CheckpointMetadata(BaseModel):
     arm: ArmSpec
     seed: int
     classes: tuple[str, ...] = CLASSES
+    stopping: StoppingRule = FIXED_NOTEBOOK_SCHEDULE
     best_epoch: int
     validation_macro_f1: list[float]
     temperature: float = Field(gt=0)
@@ -90,9 +103,16 @@ def train_arm(
     splits: dict[str, Split],
     seed: int,
     device: torch.device,
+    stopping: StoppingRule | None = None,
     log: Callable[[str], None] | None = None,
 ) -> tuple[nn.Module, CheckpointMetadata]:
-    """Train with the notebook recipe; select the epoch by validation macro-F1."""
+    """Train with the notebook recipe; select the epoch by validation macro-F1.
+
+    Training stops after ``stopping.patience`` epochs without a validation
+    macro-F1 gain of at least ``stopping.min_delta`` over the last reference
+    score, or at ``stopping.max_epochs``. The best epoch is kept either way.
+    """
+    stopping = stopping or StoppingRule()
     torch.manual_seed(seed)
     train = splits["train"]
     training = TensorDataset(torch.from_numpy(train.maps), torch.from_numpy(train.targets))
@@ -116,7 +136,8 @@ def train_arm(
     validation = splits["validation"]
     history: list[float] = []
     best_state: dict[str, torch.Tensor] = {}
-    for epoch in range(1, EPOCHS + 1):
+    reference, stale = -1.0, 0
+    for epoch in range(1, stopping.max_epochs + 1):
         start = time.perf_counter()
         model.train()
         for maps, labels in loader:
@@ -132,9 +153,16 @@ def train_arm(
         )))
         if history[-1] == max(history):
             best_state = deepcopy(model.state_dict())
+        if history[-1] > reference + stopping.min_delta:
+            reference, stale = history[-1], 0
+        else:
+            stale += 1
         if log is not None:
-            log(f"{arm.name} seed {seed} epoch {epoch}/{EPOCHS}: "
-                f"val macro-F1 {history[-1]:.4f} ({time.perf_counter() - start:.0f}s)")
+            log(f"{arm.name} seed {seed} epoch {epoch}/{stopping.max_epochs}: "
+                f"val macro-F1 {history[-1]:.4f}, best {max(history):.4f}, "
+                f"stale {stale} ({time.perf_counter() - start:.0f}s)")
+        if stopping.patience is not None and stale >= stopping.patience:
+            break
 
     model.load_state_dict(best_state)
     logits = predict_logits(model, validation.maps, device)
@@ -145,6 +173,7 @@ def train_arm(
     metadata = CheckpointMetadata(
         arm=arm,
         seed=seed,
+        stopping=stopping,
         best_epoch=int(np.argmax(history)) + 1,
         validation_macro_f1=history,
         temperature=temperature,

@@ -90,6 +90,9 @@ per-class scores, and a confusion matrix.
 The notebooks do not save models. `scripts/train_arms.py` retrains all four
 recipes (CNN and ResNet-18, original or resampled) with the notebook settings.
 The lot split stays fixed at seed 42, and only the training seed varies.
+Training stops early when validation macro-F1 gains less than 0.002 for
+3 epochs (up to 30), keeping the best epoch; `--patience 0 --max-epochs 5`
+reproduces the notebooks' fixed schedule.
 Each checkpoint stores a temperature fit on validation and a triage
 threshold, the lowest calibrated confidence with at most 1% validation
 auto-label error.
