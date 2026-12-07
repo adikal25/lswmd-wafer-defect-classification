@@ -62,3 +62,23 @@ The split and preprocessing matched the original ResNet run, and the per-class
 chart and confusion matrix rendered. The resampled run used 21,556 training
 views. Epoch 4 achieved validation macro-F1 of 0.8058 and test macro-F1 of
 0.7784 with 96.00% accuracy.
+
+## Evaluation suite, seeds, and Grad-CAM triage app
+
+Notebooks never saved checkpoints, so retrain all four arms with their notebook
+recipes, keeping the lot split fixed at seed 42 and varying the training seed.
+
+- [x] Shared package code: cached data/splits, model builders, training loop.
+- [x] Metrics: macro-F1, per-class recall, PR-AUC, confusion matrix,
+      recall at 2% false alarms, rotation consistency, wafers/sec.
+- [x] Calibration: temperature scaling on validation, coverage curve,
+      triage threshold chosen on validation and applied to test.
+- [x] Grad-CAM: overlays plus a check of CAM mass on fail dies vs off-wafer.
+- [ ] Train 4 arms x 3 seeds on the Mac mini; save checkpoints with temperature and threshold.
+- [ ] Evaluation notebook (06) executed end to end.
+- [x] HTML app: upload or pick a test wafer -> probabilities, Grad-CAM
+      overlay, triage (auto-label vs engineer review queue).
+- [ ] Verify app endpoints and UI; update README.
+
+Out of scope (flagged): Scratch recall at higher input resolution, extra loss
+arms, and sampled-`none` test set from the planning diagram.

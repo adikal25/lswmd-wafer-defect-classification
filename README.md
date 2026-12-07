@@ -23,9 +23,21 @@ lswmd-wafer-defect-classification/
 │   ├── 02_cnn_baseline.ipynb
 │   ├── 03_targeted_augmentation.ipynb
 │   ├── 04_resnet_baseline.ipynb
-│   └── 05_resnet_resampling.ipynb
+│   ├── 05_resnet_resampling.ipynb
+│   └── 06_evaluation_suite.ipynb
+├── scripts/
+│   └── train_arms.py          # retrain notebook recipes across seeds
+├── app/
+│   ├── server.py              # FastAPI triage API
+│   └── static/index.html      # upload, Grad-CAM overlay, review queue
 └── src/
     └── wafermap/
+        ├── data.py            # cached lot-aware splits
+        ├── models.py          # CNN and ResNet-18 builders
+        ├── training.py        # notebook recipes, calibrated checkpoints
+        ├── calibration.py     # temperature scaling, triage threshold
+        ├── evaluation.py      # PR-AUC, recall at 2% false alarms, rotation
+        ├── gradcam.py         # Grad-CAM and heatmap placement check
         ├── labels.py          # unwrap nested failure / split labels
         └── transforms.py      # pad + nearest-neighbor resize to NxN
 ```
@@ -72,6 +84,43 @@ accuracy, macro-F1, per-class scores, and a normalized confusion matrix.
 Run `jupyter notebook notebooks/05_resnet_resampling.ipynb` to apply the
 same resampling recipe to ResNet-18. It reports held-out accuracy, macro-F1,
 per-class scores, and a confusion matrix.
+
+## Evaluation suite and seeds
+
+The notebooks do not save models. `scripts/train_arms.py` retrains all four
+recipes (CNN and ResNet-18, original or resampled) with the notebook settings.
+The lot split stays fixed at seed 42, and only the training seed varies.
+Each checkpoint stores a temperature fit on validation and a triage
+threshold, the lowest calibrated confidence with at most 1% validation
+auto-label error.
+
+```bash
+export PYTHONPATH=src LSWMD_PATH=/path/to/LSWMD.pkl
+python scripts/train_arms.py --seeds 42 43 44   # writes checkpoints/
+jupyter notebook notebooks/06_evaluation_suite.ipynb
+```
+
+Notebook 06 reports macro-F1, per-class recall, PR-AUC, confusion matrix,
+recall at 2% false alarms, calibration and coverage, rotation consistency,
+throughput, and a Grad-CAM placement check, with spread across seeds.
+The first run caches the preprocessed split in `data/cache/splits_64.npz`.
+Another machine can train from that file alone, without the 2 GB pickle.
+Grad-CAM uses the element-wise variant (HiResCAM). It matches classic
+Grad-CAM on ResNet-18 and avoids all-zero maps on the CNN's 4×4 head.
+
+## Triage app
+
+```bash
+PYTHONPATH=src uvicorn app.server:app --port 8000
+```
+
+Open http://localhost:8000. Pick a held-out test wafer or upload a raw map
+(`.npy`, `.csv`, `.txt`, or `.json` grid of 0/1/2). The app shows
+calibrated class probabilities and a Grad-CAM overlay. Click any class to
+explain it. Wafers above the triage threshold are auto-labeled. The rest go
+to an engineer review queue, stored in the browser and exportable as CSV.
+The default model has the best validation macro-F1. Restart the server to
+pick up new checkpoints.
 
 ## Current status
 

@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wafer Triage</title>
+<style>
+  :root {
+    --bg: #f4f4f2; --panel: #ffffff; --panel-2: #f8f8f6; --line: #e3e2de; --line-strong: #cfcdc7;
+    --text: #1b1b19; --text-2: #5f5d57; --text-3: #8a8780;
+    --accent: #3d5afe; --accent-soft: #e8ecff;
+    --pass: #c9ced6; --fail: #d64535; --die-muted: #d9dadc; --die-muted-fail: #8f949c;
+    --ok: #17804a; --ok-soft: #e2f4ea; --warn: #9a5800; --warn-soft: #fdf0dc; --bad: #c0362c;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f0f10; --panel: #18181a; --panel-2: #1e1e21; --line: #2a2a2e; --line-strong: #3a3a40;
+      --text: #ededeb; --text-2: #a9a8a3; --text-3: #75746f;
+      --accent: #7d90ff; --accent-soft: #23284a;
+      --pass: #4b525d; --fail: #ff6150; --die-muted: #3a3d43; --die-muted-fail: #7c828c;
+      --ok: #4fd08a; --ok-soft: #14301f; --warn: #f5ae55; --warn-soft: #33250f; --bad: #ff7a6e;
+      --shadow: none;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f0f10; --panel: #18181a; --panel-2: #1e1e21; --line: #2a2a2e; --line-strong: #3a3a40;
+    --text: #ededeb; --text-2: #a9a8a3; --text-3: #75746f;
+    --accent: #7d90ff; --accent-soft: #23284a;
+    --pass: #4b525d; --fail: #ff6150; --die-muted: #3a3d43; --die-muted-fail: #7c828c;
+    --ok: #4fd08a; --ok-soft: #14301f; --warn: #f5ae55; --warn-soft: #33250f; --bad: #ff7a6e;
+    --shadow: none;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column;
+  }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Top bar */
+  .topbar {
+    display: flex; align-items: center; gap: 16px; padding: 10px 20px;
+    border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; margin-right: auto; }
+  .brand svg { color: var(--accent); }
+  .brand small { font-weight: 450; color: var(--text-3); font-size: 13px; }
+  .field { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+  .select {
+    appearance: none; background: var(--panel-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 30px 7px 10px; min-width: 0;
+  }
+  .select:hover { border-color: var(--line-strong); }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; color: var(--text-2);
+    white-space: nowrap;
+  }
+  .chip b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* Layout */
+  .layout {
+    flex: 1; min-height: 0; display: grid; gap: 12px; padding: 12px;
+    grid-template-columns: 290px minmax(0, 1fr) 360px;
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 14px 16px 10px; font-weight: 600; font-size: 13px;
+  }
+  .panel-body { padding: 0 16px 16px; overflow-y: auto; min-height: 0; flex: 1; }
+  .muted { color: var(--text-2); }
+  .tiny { font-size: 12px; color: var(--text-3); }
+
+  /* Input panel */
+  .upload {
+    width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 12px;
+    border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--panel-2); text-align: left;
+  }
+  .upload:hover { border-color: var(--accent); }
+  .upload svg { flex: none; color: var(--accent); }
+  .upload span { display: flex; flex-direction: column; }
+  .upload strong { font-weight: 600; font-size: 13px; }
+  .section-label { margin: 18px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); display: flex; justify-content: space-between; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tab {
+    border: 1px solid var(--line); background: none; border-radius: 999px; padding: 3px 9px;
+    font-size: 12px; color: var(--text-2); display: inline-flex; gap: 5px; align-items: center;
+  }
+  .tab:hover { border-color: var(--line-strong); color: var(--text); }
+  .tab[aria-selected="true"] { background: var(--text); border-color: var(--text); color: var(--panel); }
+  .tab .count { font-size: 10px; opacity: 0.7; }
+  .thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .thumb {
+    position: relative; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2);
+    padding: 6px; aspect-ratio: 1; display: grid; place-items: center;
+  }
+  .thumb:hover { border-color: var(--line-strong); }
+  .thumb[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .thumb canvas { width: 100%; height: 100%; }
+  .dot {
+    position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
+    border: 1.5px solid var(--panel-2);
+  }
+  .dot.auto { background: var(--ok); } .dot.review { background: var(--warn); }
+  .miss { position: absolute; bottom: 2px; left: 4px; font-size: 10px; font-weight: 700; color: var(--bad); }
+  .legend-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: 11px; color: var(--text-3); }
+  .legend-row i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+  .set-summary { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font-size: 12px; color: var(--text-2); }
+  .set-summary b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* Viewer */
+  .viewer-body { flex: 1; display: flex; flex-direction: column; padding: 0 16px 16px; min-height: 0; overflow-y: auto; }
+  .view {
+    position: relative; flex: 1; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+    display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 12px;
+  }
+  .view-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
+  .view-title b { color: var(--text); font-weight: 600; font-size: 13px; }
+  .stage { position: relative; flex: 1; min-height: 280px; display: grid; place-items: center; }
+  .inset {
+    position: absolute; right: 0; bottom: 0; width: clamp(64px, 17%, 104px); aspect-ratio: 1;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px;
+    display: flex; flex-direction: column; gap: 2px; font-size: 10px; color: var(--text-3); text-align: center;
+  }
+  .inset canvas { width: 100%; flex: 1; min-height: 0; aspect-ratio: 1; }
+  .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+  .seg button { border: none; background: none; padding: 4px 10px; border-radius: 6px; font-size: 12px; color: var(--text-2); }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--panel); }
+  .viewer-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding-top: 12px; }
+  .control { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
+  .control input[type="range"] { width: 140px; accent-color: var(--accent); }
+  .ramp { width: 96px; height: 8px; border-radius: 4px; }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .empty-state { display: grid; place-items: center; text-align: center; color: var(--text-3); height: 100%; }
+  .busy::after {
+    content: ""; position: absolute; inset: 0; border-radius: 12px; background: var(--panel-2); opacity: 0.55;
+  }
+  .note { margin-top: 10px; font-size: 12px; color: var(--text-2); }
+
+  /* Right panel */
+  .rtabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); }
+  .rtab {
+    border: none; background: none; padding: 8px 12px 10px; font-weight: 600; font-size: 13px;
+    color: var(--text-3); border-bottom: 2px solid transparent; margin-bottom: -1px;
+    display: inline-flex; gap: 6px; align-items: center;
+  }
+  .rtab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+  .badge-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 11px; line-height: 18px; text-align: center; }
+  .rpane { padding: 16px; overflow-y: auto; flex: 1; min-height: 0; }
+  .decision { border-radius: 12px; padding: 14px; display: flex; gap: 12px; align-items: flex-start; }
+  .decision.auto { background: var(--ok-soft); color: var(--ok); }
+  .decision.review { background: var(--warn-soft); color: var(--warn); }
+  .decision svg { flex: none; margin-top: 2px; }
+  .decision h3 { margin: 0; font-size: 15px; }
+  .decision p { margin: 2px 0 0; font-size: 12px; color: var(--text-2); }
+  .predicted { margin: 18px 0 2px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .predicted .name { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .predicted .pct { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .truth { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 8px; border-radius: 6px; margin-top: 4px; }
+  .truth.yes { background: var(--ok-soft); color: var(--ok); }
+  .truth.no { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+  .meter { margin: 18px 0 6px; }
+  .meter-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
+  .meter-track { position: relative; height: 10px; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--line); }
+  .meter-fill { position: absolute; inset: -1px auto -1px -1px; border-radius: 5px; }
+  .meter-mark { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--text); border-radius: 1px; }
+  .meter-mark span { position: absolute; top: 20px; right: -4px; white-space: nowrap; font-size: 11px; color: var(--text-2); }
+  .meter-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: 22px; }
+  .probs-head { display: flex; justify-content: space-between; align-items: baseline; margin: 20px 0 6px; font-size: 12px; color: var(--text-2); }
+  .prob {
+    width: 100%; display: grid; grid-template-columns: 82px 1fr 104px; gap: 10px; align-items: center;
+    padding: 5px 8px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: left; font-size: 13px;
+  }
+  .prob:hover { background: var(--panel-2); }
+  .prob[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .prob .label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .prob .eye { width: 12px; color: var(--accent); visibility: hidden; }
+  .prob[aria-pressed="true"] .eye { visibility: visible; }
+  .bar { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+  .bar div { height: 100%; border-radius: 3px; background: var(--accent); min-width: 2px; }
+  .prob .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
+  .prob .raw { font-size: 10px; color: var(--text-3); margin-left: 4px; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; font-size: 13px; }
+  .btn:hover { border-color: var(--line-strong); }
+  .btn.primary { background: var(--text); color: var(--panel); border-color: var(--text); }
+  .error { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); font-size: 12px; }
+  .error:empty { display: none; }
+
+  /* Review queue */
+  .queue-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .qitem { display: grid; grid-template-columns: 56px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .qitem:last-child { border-bottom: none; }
+  .qthumb { width: 56px; height: 56px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); padding: 3px; cursor: pointer; }
+  .qthumb canvas { width: 100%; height: 100%; }
+  .qmeta { font-size: 12px; color: var(--text-2); }
+  .qmeta b { color: var(--text); font-size: 13px; }
+  .qrow { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+  .qrow .select { padding-top: 4px; padding-bottom: 4px; font-size: 12px; flex: 1; }
+  .done { color: var(--ok); font-weight: 600; font-size: 12px; }
+  .placeholder { color: var(--text-3); text-align: center; padding: 40px 12px; font-size: 13px; }
+
+  /* Drag overlay */
+  .drop-overlay {
+    position: fixed; inset: 0; display: none; place-items: center; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: blur(2px);
+  }
+  .drop-overlay div { padding: 32px 48px; border: 2px dashed var(--accent); border-radius: 16px; background: var(--panel); font-weight: 600; }
+  body.dragging .drop-overlay { display: grid; }
+
+  @media (max-width: 1180px) {
+    .layout { grid-template-columns: 260px minmax(0, 1fr); }
+    .right { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    body { height: auto; }
+    .layout { grid-template-columns: 1fr; padding: 12px 16px; }
+    .stage { flex: none; aspect-ratio: 1; min-height: 0; }
+    .seg button { white-space: nowrap; }
+    .topbar { padding: 10px 16px; }
+      .select { max-width: 100%; }
+  }
+  @media (min-width: 761px) { body { height: 100vh; } }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5"/><path d="M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8z"/><path d="M13 13h3v3h-3z" fill="currentColor"/>
+    </svg>
+    Wafer Triage <small>WM-811K defect patterns</small>
+  </div>
+  <label class="field">Model <select class="select" id="model" aria-label="Model"></select></label>
+  <span class="chip" id="model-chip" title="Chosen on validation data"></span>
+</div>
+
+<div class="layout">
+  <!-- Input -->
+  <section class="panel">
+    <div class="panel-head">Input</div>
+    <div class="panel-body">
+      <input type="file" id="file" accept=".npy,.csv,.txt,.json" hidden>
+      <button class="upload" id="upload-btn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+        <span><strong>Upload a wafer map</strong><span class="tiny">.npy, .csv, .txt, .json · or drop anywhere</span></span>
+      </button>
+      <p class="tiny" style="margin:8px 2px 0">A 2D grid: 0 no die, 1 pass, 2 fail. Any shape up to 512 per side; it is padded and resized to 64×64.</p>
+      <p class="error" id="error" role="alert"></p>
+
+      <div class="section-label"><span>Held-out test wafers</span><span id="sample-total"></span></div>
+      <div class="tabs" role="tablist" id="class-tabs"></div>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="legend-row">
+        <span><i style="background:var(--ok)"></i>auto-labeled</span>
+        <span><i style="background:var(--warn)"></i>needs review</span>
+        <span><b style="color:var(--bad)">✕</b> wrong class</span>
+      </div>
+      <div class="set-summary" id="set-summary"></div>
+      <p class="tiny" style="margin-top:10px">Use ← → to step through wafers.</p>
+    </div>
+  </section>
+
+  <!-- Viewer -->
+  <section class="panel">
+    <div class="panel-head">
+      <span id="viewer-title">Wafer</span>
+      <button class="btn" id="download" type="button" hidden title="Save this 64×64 grid as CSV, a valid upload file">Download grid</button>
+    </div>
+    <div class="viewer-body">
+      <div class="view" id="view-main">
+        <div class="view-title">
+          <span><b id="cam-title">Grad-CAM</b> <span id="cam-note"></span></span>
+          <span class="seg" role="group" aria-label="Display">
+            <button type="button" data-mode="cam" aria-pressed="true">Grad-CAM</button>
+            <button type="button" data-mode="wafer" aria-pressed="false">Wafer</button>
+          </span>
+        </div>
+        <div class="stage">
+          <canvas id="main-canvas" aria-label="Wafer map with Grad-CAM"></canvas>
+          <div class="inset" id="inset"><canvas id="inset-canvas" aria-hidden="true"></canvas><span id="shape-note"></span></div>
+        </div>
+      </div>
+      <div class="viewer-controls">
+        <div class="control">
+          <span><i class="swatch" style="background:var(--pass)"></i>pass</span>
+          <span><i class="swatch" style="background:var(--fail)"></i>fail</span>
+          <span style="margin-left:8px">Grad-CAM</span>
+          <canvas class="ramp" id="ramp" width="96" height="8" aria-hidden="true"></canvas>
+          <span>strong</span>
+        </div>
+        <label class="control">Heat opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="0.8"></label>
+      </div>
+      <p class="note" id="cam-explain"></p>
+    </div>
+  </section>
+
+  <!-- Prediction / queue -->
+  <section class="panel right">
+    <div class="rtabs" role="tablist">
+      <button class="rtab" role="tab" aria-selected="true" data-pane="prediction">Prediction</button>
+      <button class="rtab" role="tab" aria-selected="false" data-pane="queue">Review queue <span class="badge-count" id="queue-badge" hidden></span></button>
+    </div>
+    <div class="rpane" id="pane-prediction">
+      <div class="placeholder" id="pred-empty">Pick a test wafer or upload a map.</div>
+      <div id="pred" hidden>
+        <div class="decision" id="decision"></div>
+        <div class="predicted"><span class="name" id="pred-name"></span><span class="pct" id="pred-pct"></span></div>
+        <div id="truth"></div>
+        <div class="meter">
+          <div class="meter-head"><span>Calibrated confidence</span><span id="meter-value"></span></div>
+          <div class="meter-track"><div class="meter-fill" id="meter-fill"></div><div class="meter-mark" id="meter-mark"><span id="meter-label"></span></div></div>
+          <div class="meter-scale"><span id="scale-min"></span><span>100%</span></div>
+        </div>
+        <div class="probs-head"><span>Class probabilities</span><span class="tiny">click to explain</span></div>
+        <div id="probs"></div>
+        <p class="tiny" style="margin-top:8px">Calibrated with temperature scaling on validation. The small figure is the raw softmax.</p>
+      </div>
+    </div>
+    <div class="rpane" id="pane-queue" hidden>
+      <div class="queue-tools">
+        <span class="muted" id="queue-summary"></span>
+        <span style="display:flex;gap:6px"><button class="btn" id="export">Export CSV</button><button class="btn" id="clear">Clear</button></span>
+      </div>
+      <div id="queue-list"></div>
+    </div>
+  </section>
+</div>
+
+<div class="drop-overlay" aria-hidden="true"><div>Drop wafer map to analyze</div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const QUEUE_KEY = "wafer-review-queue-v2";
+const CLASS_ORDER = ["none", "Center", "Donut", "Edge-Loc", "Edge-Ring", "Loc", "Scratch", "Random", "Near-full"];
+const state = {
+  models: [], samples: [], classFilter: "Scratch", current: null,
+  activeSample: null, upload: null, busy: false, queue: readQueue(), mode: "cam",
+};
+
+/* ---------- helpers ---------- */
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function pct(p) {
+  if (p >= 0.9995) return ">99.9%";
+  if (p > 0 && p < 0.001) return "<0.1%";
+  return `${(p * 100).toFixed(1)}%`;
+}
+function armLabel(m) {
+  const arch = m.architecture === "resnet18" ? "ResNet-18" : "CNN";
+  return `${arch} · ${m.sampling} · seed ${m.seed}`;
+}
+async function api(path, options) {
+  const response = await fetch(path, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(body.detail) ? body.detail.map((d) => d.msg.replace(/^Value error, /, "")).join("; ") : body.detail;
+    throw new Error(detail || `Request failed (${response.status})`);
+  }
+  return body;
+}
+
+// Inferno-style ramp; low values fade to transparent in the overlay.
+const RAMP = [[40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
+function heat(t) {
+  const x = Math.min(Math.max(t, 0), 1) * (RAMP.length - 1);
+  const i = Math.min(Math.floor(x), RAMP.length - 2), f = x - i;
+  return RAMP[i].map((c, k) => Math.round(c + (RAMP[i + 1][k] - c) * f));
+}
+(() => {
+  const ctx = $("ramp").getContext("2d");
+  for (let x = 0; x < 96; x++) { ctx.fillStyle = `rgb(${heat(x / 95)})`; ctx.fillRect(x, 0, 1, 8); }
+})();
+
+/* ---------- wafer drawing ---------- */
+// Size the canvas to the largest square that fits its parent box.
+function fitCanvas(canvas) {
+  const box = canvas.parentElement.getBoundingClientRect();
+  const side = Math.max(64, Math.floor(Math.min(box.width, box.height || box.width)));
+  canvas.style.width = canvas.style.height = `${side}px`;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = canvas.height = Math.round(side * dpr);
+  return canvas.width;
+}
+
+function drawDies(ctx, grid, size, colors) {
+  const n = grid.length, cell = size / n, gap = cell > 5 ? Math.max(0.6, cell * 0.12) : 0;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const v = grid[y][x];
+      if (v === 0) continue;
+      ctx.fillStyle = colors[v];
+      ctx.fillRect(x * cell + gap / 2, y * cell + gap / 2, cell - gap, cell - gap);
+    }
+  }
+}
+
+function drawWafer(canvas, grid, { size = null } = {}) {
+  const px = size ?? fitCanvas(canvas);
+  if (size) { canvas.width = canvas.height = size; }
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, px, px);
+  drawDies(ctx, grid, px, [null, css("--pass"), css("--fail")]);
+}
+
+function drawCam(canvas, grid, cam, opacity) {
+  const px = fitCanvas(canvas);
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, px, px);
+  // Muted dies keep the geometry visible without competing with the heat colors.
+  drawDies(ctx, grid, px, [null, css("--die-muted"), css("--die-muted-fail")]);
+  const n = cam.length, heatCanvas = document.createElement("canvas");
+  heatCanvas.width = heatCanvas.height = n;
+  const hctx = heatCanvas.getContext("2d"), image = hctx.createImageData(n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const v = cam[y][x], [r, g, b] = heat(v);
+    image.data.set([r, g, b, Math.round(255 * opacity * Math.min(1, Math.pow(v, 0.8) * 1.15))], (y * n + x) * 4);
+  }
+  hctx.putImageData(image, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(heatCanvas, 0, 0, px, px);
+}
+
+/* ---------- data loading ---------- */
+async function loadModels() {
+  state.models = await api("/api/models");
+  state.models.sort((a, b) => (b.default - a.default) || b.validation_macro_f1 - a.validation_macro_f1);
+  $("model").innerHTML = state.models.map((m) =>
+    `<option value="${m.id}">${armLabel(m)}${m.default ? "  (best on validation)" : ""}</option>`).join("");
+  updateModelChip();
+}
+function currentModel() { return state.models.find((m) => m.id === $("model").value); }
+function updateModelChip() {
+  const m = currentModel();
+  $("model-chip").innerHTML = `val macro-F1 <b>${m.validation_macro_f1.toFixed(3)}</b> · auto-label ≥ <b>${(m.triage_threshold * 100).toFixed(1)}%</b>`;
+}
+
+async function loadSamples() {
+  state.samples = await api(`/api/samples?model_id=${encodeURIComponent($("model").value)}`);
+  renderTabs(); renderThumbs(); renderSetSummary();
+}
+
+/* ---------- input panel ---------- */
+function renderTabs() {
+  const counts = Object.fromEntries(CLASS_ORDER.map((c) => [c, state.samples.filter((s) => s.label === c)]));
+  $("sample-total").textContent = `${state.samples.length} wafers`;
+  $("class-tabs").innerHTML = CLASS_ORDER.map((c) => {
+    const review = counts[c].filter((s) => s.decision === "review").length;
+    return `<button class="tab" role="tab" data-class="${c}" aria-selected="${c === state.classFilter}">${c}${
+      review ? `<span class="count" title="${review} need review">${review}⚑</span>` : ""}</button>`;
+  }).join("");
+  $("class-tabs").querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
+    state.classFilter = b.dataset.class; renderTabs(); renderThumbs();
+  }));
+}
+function visibleSamples() { return state.samples.filter((s) => s.label === state.classFilter); }
+function renderThumbs() {
+  const box = $("thumbs"); box.innerHTML = "";
+  for (const s of visibleSamples()) {
+    const b = document.createElement("button");
+    b.className = "thumb"; b.type = "button";
+    b.setAttribute("aria-current", String(s.id === state.activeSample));
+    b.title = `Test wafer #${s.id} · true ${s.label} · predicted ${s.predicted} (${pct(s.confidence)})`;
+    const c = document.createElement("canvas");
+    drawWafer(c, s.grid, { size: 128 });
+    b.append(c);
+    b.insertAdjacentHTML("beforeend", `<span class="dot ${s.decision === "auto-label" ? "auto" : "review"}"></span>${
+      s.predicted !== s.label ? `<span class="miss" title="Predicted ${s.predicted}">✕</span>` : ""}`);
+    b.addEventListener("click", () => predictSample(s.id));
+    box.append(b);
+  }
+}
+function renderSetSummary() {
+  const auto = state.samples.filter((s) => s.decision === "auto-label");
+  const autoWrong = auto.filter((s) => s.predicted !== s.label).length;
+  const review = state.samples.length - auto.length;
+  $("set-summary").innerHTML = `This model on these ${state.samples.length} wafers: <b>${auto.length}</b> auto-labeled (${autoWrong} wrong), <b>${review}</b> to review. The set has 8 per class, so it over-represents rare defects compared with the line.`;
+}
+
+/* ---------- prediction ---------- */
+async function predictSample(id, camClass = null) {
+  state.activeSample = id; state.upload = null;
+  const s = state.samples.find((x) => x.id === id);
+  if (s && s.label !== state.classFilter) { state.classFilter = s.label; renderTabs(); }
+  renderThumbs();
+  await run(() => api("/api/predict", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model_id: $("model").value, sample_id: id, cam_class: camClass }),
+  }));
+}
+async function predictUpload(file, camClass = null) {
+  state.activeSample = null; state.upload = file; renderThumbs();
+  const form = new FormData();
+  form.append("file", file); form.append("model_id", $("model").value);
+  if (camClass) form.append("cam_class", camClass);
+  await run(() => api("/api/upload", { method: "POST", body: form }));
+}
+async function run(request) {
+  $("error").textContent = "";
+  setBusy(true);
+  try { state.current = await request(); render(); }
+  catch (error) { $("error").textContent = error.message; }
+  finally { setBusy(false); }
+}
+function setBusy(on) {
+  state.busy = on;
+  $("view-main").classList.toggle("busy", on);
+}
+function drawStage() {
+  const p = state.current; if (!p) return;
+  if (state.mode === "cam") drawCam($("main-canvas"), p.grid, p.cam, Number($("opacity").value));
+  else drawWafer($("main-canvas"), p.grid);
+  $("inset").hidden = state.mode !== "cam";
+  if (state.mode === "cam") drawWafer($("inset-canvas"), p.grid, { size: 192 });
+}
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  render();
+}
+function explain(cls) {
+  if (state.upload) predictUpload(state.upload, cls);
+  else if (state.activeSample !== null) predictSample(state.activeSample, cls);
+}
+
+function render() {
+  const p = state.current;
+  if (!p) return;
+  const m = currentModel();
+  drawStage();
+  const fromSample = p.sample_id !== null;
+  $("viewer-title").textContent = fromSample ? `Test wafer #${p.sample_id}` : `Upload · ${state.upload?.name ?? "wafer"}`;
+  $("shape-note").textContent = fromSample ? "wafer" : `${p.original_shape.join("×")} → 64²`;
+  $("cam-title").textContent = state.mode === "cam" ? `Grad-CAM · ${p.cam_class}` : "Wafer map";
+  $("cam-note").textContent = state.mode !== "cam" ? "" : p.cam_class === p.predicted ? "· predicted class" : "· comparison class";
+  const camMax = Math.max(...p.cam.flat());
+  $("cam-explain").textContent = camMax === 0
+    ? `No positive evidence for “${p.cam_class}” anywhere on this wafer.`
+    : `Warm areas raised the “${p.cam_class}” score. Click another class in the probability list to see what would argue for it.`;
+  $("download").hidden = false;
+
+  // Decision
+  const auto = p.decision === "auto-label";
+  $("pred-empty").hidden = true; $("pred").hidden = false;
+  $("decision").className = `decision ${auto ? "auto" : "review"}`;
+  $("decision").innerHTML = auto
+    ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+       <div><h3>Auto-labeled</h3><p>Confidence clears the ${(p.threshold * 100).toFixed(1)}% threshold, chosen on validation for ≤${(m.target_error * 100).toFixed(0)}% error.</p></div>`
+    : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9L2.5 17.5A2 2 0 004.2 20.5h15.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
+       <div><h3>Needs engineer review</h3><p>Confidence is below the ${(p.threshold * 100).toFixed(1)}% auto-label threshold. Added to the review queue.</p></div>`;
+  $("pred-name").textContent = p.predicted;
+  $("pred-pct").textContent = pct(p.confidence);
+  $("truth").innerHTML = p.true_label === null ? "" : p.true_label === p.predicted
+    ? `<span class="truth yes">✓ Matches known label</span>`
+    : `<span class="truth no">✕ Known label is ${p.true_label}</span>`;
+
+  // Confidence meter; the low end starts at the chance level for nine classes.
+  const lo = 1 / p.classes.length, scale = (v) => Math.max(0, (v - lo) / (1 - lo)) * 100;
+  $("scale-min").textContent = `${(lo * 100).toFixed(0)}%`;
+  $("meter-value").textContent = pct(p.confidence);
+  $("meter-fill").style.width = `calc(${scale(p.confidence)}% + 2px)`;
+  $("meter-fill").style.background = auto ? css("--ok") : css("--warn");
+  $("meter-mark").style.left = `calc(${scale(p.threshold)}% - 1px)`;
+  $("meter-label").textContent = `threshold ${(p.threshold * 100).toFixed(1)}%`;
+
+  // Probabilities
+  const order = p.classes.map((_, i) => i).sort((a, b) => p.probabilities[b] - p.probabilities[a]);
+  $("probs").innerHTML = order.map((i) => `
+    <button class="prob" type="button" data-class="${p.classes[i]}" aria-pressed="${p.classes[i] === p.cam_class}" title="Explain ${p.classes[i]} with Grad-CAM">
+      <span class="label"><svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/></svg>${p.classes[i]}</span>
+      <span class="bar"><div style="width:${p.probabilities[i] * 100}%"></div></span>
+      <span class="val">${pct(p.probabilities[i])}<span class="raw">raw ${pct(p.raw_probabilities[i])}</span></span>
+    </button>`).join("");
+  $("probs").querySelectorAll(".prob").forEach((b) => b.addEventListener("click", () => explain(b.dataset.class)));
+
+  if (!auto) enqueue(p);
+}
+
+/* ---------- review queue ---------- */
+function readQueue() { try { return JSON.parse(localStorage.getItem(QUEUE_KEY)) || []; } catch { return []; } }
+function saveQueue() {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(state.queue)); } catch { /* storage unavailable */ }
+  renderQueue();
+}
+function enqueue(p) {
+  const key = `${p.model_id}|${p.sample_id ?? state.upload?.name ?? ""}|${p.grid.flat().join("")}`;
+  if (state.queue.some((q) => q.key === key)) return;
+  state.queue.unshift({
+    key, model_id: p.model_id, sample_id: p.sample_id,
+    source: p.sample_id !== null ? `Test wafer #${p.sample_id}` : (state.upload?.name ?? "Upload"),
+    predicted: p.predicted, confidence: p.confidence, true_label: p.true_label,
+    grid: p.grid, engineer_label: null, added: new Date().toISOString(), reviewed: null,
+  });
+  saveQueue();
+}
+function renderQueue() {
+  const open = state.queue.filter((q) => !q.engineer_label).length;
+  $("queue-badge").hidden = open === 0; $("queue-badge").textContent = open;
+  $("queue-summary").textContent = state.queue.length ? `${open} open · ${state.queue.length - open} reviewed` : "";
+  const list = $("queue-list"); list.innerHTML = "";
+  if (!state.queue.length) {
+    list.innerHTML = `<div class="placeholder">Wafers below the confidence threshold land here for an engineer to label.</div>`;
+    return;
+  }
+  state.queue.forEach((q) => {
+    const item = document.createElement("div"); item.className = "qitem";
+    const thumb = document.createElement("div"); thumb.className = "qthumb";
+    const c = document.createElement("canvas"); drawWafer(c, q.grid, { size: 112 }); thumb.append(c);
+    if (q.sample_id !== null) { thumb.title = "Open"; thumb.addEventListener("click", () => { showPane("prediction"); predictSample(q.sample_id); }); }
+    const meta = document.createElement("div"); meta.className = "qmeta";
+    meta.innerHTML = `<b>${q.source}</b><br>Model: ${q.predicted} at ${pct(q.confidence)}${q.true_label ? ` · known ${q.true_label}` : ""}`;
+    const row = document.createElement("div"); row.className = "qrow";
+    if (q.engineer_label) {
+      row.innerHTML = `<span class="done">✓ Labeled ${q.engineer_label}</span><button class="btn" type="button">Undo</button>`;
+      row.querySelector("button").addEventListener("click", () => { q.engineer_label = null; q.reviewed = null; saveQueue(); });
+    } else {
+      row.innerHTML = `<select class="select" aria-label="Engineer label">${CLASS_ORDER.map((c) =>
+        `<option ${c === q.predicted ? "selected" : ""}>${c}</option>`).join("")}</select><button class="btn primary" type="button">Confirm</button>`;
+      row.querySelector("button").addEventListener("click", () => {
+        q.engineer_label = row.querySelector("select").value; q.reviewed = new Date().toISOString(); saveQueue();
+      });
+    }
+    meta.append(row); item.append(thumb, meta); list.append(item);
+  });
+}
+function showPane(name) {
+  document.querySelectorAll(".rtab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.pane === name)));
+  $("pane-prediction").hidden = name !== "prediction"; $("pane-queue").hidden = name !== "queue";
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll(".rtab").forEach((t) => t.addEventListener("click", () => showPane(t.dataset.pane)));
+$("upload-btn").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (e) => { if (e.target.files[0]) predictUpload(e.target.files[0]); e.target.value = ""; });
+let dragDepth = 0;
+window.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
+  if (e.dataTransfer.files[0]) predictUpload(e.dataTransfer.files[0]);
+});
+$("opacity").addEventListener("input", () => { if (state.mode !== "cam") setMode("cam"); else drawStage(); });
+document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+$("model").addEventListener("change", async () => {
+  updateModelChip();
+  await loadSamples();
+  explain(null);
+});
+$("download").addEventListener("click", () => {
+  const p = state.current; if (!p) return;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([p.grid.map((r) => r.join(",")).join("\n")], { type: "text/csv" }));
+  link.download = p.sample_id !== null ? `test_wafer_${p.sample_id}.csv` : "wafer_64x64.csv";
+  link.click(); URL.revokeObjectURL(link.href);
+});
+$("export").addEventListener("click", () => {
+  const header = ["source", "model_id", "predicted", "confidence", "known_label", "engineer_label", "added", "reviewed"];
+  const rows = state.queue.map((q) => [q.source, q.model_id, q.predicted, q.confidence.toFixed(4), q.true_label ?? "", q.engineer_label ?? "", q.added, q.reviewed ?? ""]);
+  const csv = [header, ...rows].map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  link.download = "wafer-review-queue.csv"; link.click(); URL.revokeObjectURL(link.href);
+});
+$("clear").addEventListener("click", () => { if (confirm("Clear the review queue in this browser?")) { state.queue = []; saveQueue(); } });
+window.addEventListener("keydown", (e) => {
+  if (!["ArrowLeft", "ArrowRight"].includes(e.key) || e.target.closest("select, input")) return;
+  const ordered = CLASS_ORDER.flatMap((c) => state.samples.filter((s) => s.label === c));
+  const i = ordered.findIndex((s) => s.id === state.activeSample);
+  const next = ordered[(i + (e.key === "ArrowRight" ? 1 : -1) + ordered.length) % ordered.length];
+  if (next) { e.preventDefault(); predictSample(next.id); }
+});
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 100); });
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { render(); renderThumbs(); renderQueue(); });
+
+(async () => {
+  try {
+    await loadModels();
+    await loadSamples();
+    renderQueue();
+    // Open on a wafer that needs review when there is one; it shows the full flow.
+    const first = visibleSamples().find((s) => s.decision === "review") ?? visibleSamples()[0];
+    if (first) predictSample(first.id);
+  } catch (error) {
+    $("error").textContent = error.message;
+  }
+})();
+</script>
+</body>
+</html>

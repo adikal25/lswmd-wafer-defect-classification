@@ -32,3 +32,6 @@ runs/
 checkpoints/
 wandb/
 mlruns/
+
+# Preprocessed split cache
+data/cache/
