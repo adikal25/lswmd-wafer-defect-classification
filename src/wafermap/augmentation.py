@@ -80,6 +80,24 @@ class ResampledWaferDataset(Dataset):
         return transform_wafer(wafer, transform), target
 
 
+class RandomSymmetryDataset(Dataset):
+    """Apply a fresh random square symmetry (codes 0-7) every time a wafer is read.
+
+    Wraps any training dataset, so each epoch sees every wafer in a new
+    orientation. Wafer defect labels do not change under rotation or reflection.
+    """
+
+    def __init__(self, dataset: Dataset, *, seed: int) -> None:
+        self.dataset = dataset
+        self.rng = np.random.default_rng(seed)
+
+    def __len__(self) -> int:
+        return len(self.dataset)
+
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
+        wafer, target = self.dataset[index]
+        return transform_wafer(wafer, int(self.rng.integers(0, 8))), target
+
 
 def transform_wafer(wafer: torch.Tensor, transform: int) -> torch.Tensor:
     """Apply a square symmetry, with code zero representing the original."""

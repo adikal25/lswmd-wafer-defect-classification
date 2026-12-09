@@ -16,7 +16,7 @@ from sklearn.metrics import f1_score
 from torch import nn
 from torch.utils.data import DataLoader, Dataset, TensorDataset
 
-from .augmentation import ResampledWaferDataset
+from .augmentation import RandomSymmetryDataset, ResampledWaferDataset
 from .calibration import fit_temperature, softmax, triage_threshold
 from .data import CLASSES, Split
 from .models import Architecture, build_model, encode_maps
@@ -38,6 +38,8 @@ class ArmSpec(BaseModel):
     architecture: Architecture
     sampling: Sampling
     notebook: str
+    # Random rotation/reflection of every training wafer on each read.
+    rotation_augment: bool = False
 
     @property
     def loss(self) -> str:
@@ -54,6 +56,14 @@ ARMS: tuple[ArmSpec, ...] = (
             notebook="04_resnet_baseline"),
     ArmSpec(name="resnet18-resampled", architecture="resnet18", sampling="resampled",
             notebook="05_resnet_resampling"),
+)
+
+# Opt-in follow-up experiments. Kept out of ARMS so notebook 06 and the
+# default training run are unchanged.
+EXPERIMENTAL_ARMS: tuple[ArmSpec, ...] = (
+    ArmSpec(name="resnet18-resampled-rotaug", architecture="resnet18",
+            sampling="resampled", notebook="scripts/compare_rotation_aug",
+            rotation_augment=True),
 )
 
 
@@ -129,6 +139,8 @@ def train_arm(
             training, majority_cap=MAJORITY_CAP, rare_target=RARE_TARGET, seed=seed
         )
         criterion = nn.CrossEntropyLoss()
+    if arm.rotation_augment:
+        dataset = RandomSymmetryDataset(dataset, seed=seed)
     loader = DataLoader(dataset, batch_size=BATCH_SIZE, shuffle=True)
 
     model = build_model(arm.architecture, len(CLASSES)).to(device)

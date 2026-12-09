@@ -13,7 +13,7 @@ from pathlib import Path
 from wafermap.data import PROJECT_ROOT, load_splits
 from wafermap.models import default_device
 from wafermap.training import (
-    ARMS, StoppingRule, checkpoint_path, save_checkpoint, train_arm,
+    ARMS, EXPERIMENTAL_ARMS, StoppingRule, checkpoint_path, save_checkpoint, train_arm,
 )
 
 
@@ -21,7 +21,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, nargs="+", default=[42])
     parser.add_argument("--arms", nargs="+", default=[arm.name for arm in ARMS],
-                        choices=[arm.name for arm in ARMS])
+                        choices=[arm.name for arm in ARMS + EXPERIMENTAL_ARMS])
     parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "checkpoints")
     parser.add_argument("--force", action="store_true", help="Retrain existing checkpoints.")
     parser.add_argument("--max-epochs", type=int, default=30)
@@ -40,7 +40,7 @@ def main() -> None:
     device = default_device()
     print(f"Device: {device}; stopping: {stopping.model_dump()}", flush=True)
     for seed in args.seeds:
-        for arm in (arm for arm in ARMS if arm.name in args.arms):
+        for arm in (arm for arm in ARMS + EXPERIMENTAL_ARMS if arm.name in args.arms):
             path = checkpoint_path(args.out, arm, seed)
             if path.exists() and not args.force:
                 print(f"skip {path.name} (exists)", flush=True)

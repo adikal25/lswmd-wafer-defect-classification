@@ -6,7 +6,9 @@ import numpy as np
 import torch
 from torch.utils.data import TensorDataset
 
-from wafermap.augmentation import ResampledWaferDataset, transform_wafer
+from wafermap.augmentation import (
+    RandomSymmetryDataset, ResampledWaferDataset, transform_wafer,
+)
 
 
 def _asymmetric_wafer() -> torch.Tensor:
@@ -56,3 +58,20 @@ def test_resampling_caps_none_and_tops_up_rare_classes() -> None:
     # Each copy of a wafer uses a different transform code.
     pairs = set(zip(dataset.source_indices.tolist(), dataset.transforms.tolist()))
     assert len(pairs) == len(dataset)
+
+
+def test_random_symmetry_keeps_labels_and_die_values_and_uses_all_codes() -> None:
+    wafer = _asymmetric_wafer() % 3  # die values 0, 1, 2 only
+    dataset = RandomSymmetryDataset(
+        TensorDataset(wafer.unsqueeze(0), torch.tensor([5])), seed=0
+    )
+    views = set()
+    for _ in range(200):
+        view, label = dataset[0]
+        assert int(label) == 5
+        assert set(view.unique().tolist()) <= {0, 1, 2}
+        assert sorted(view.flatten().tolist()) == sorted(wafer.flatten().tolist())
+        views.add(view.numpy().tobytes())
+
+    expected = {transform_wafer(wafer, code).numpy().tobytes() for code in range(8)}
+    assert views == expected
